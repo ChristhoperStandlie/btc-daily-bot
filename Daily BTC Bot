@@ -3,7 +3,7 @@ import os
 
 # Kunci dibaca dari GitHub Secrets (AMAN!)
 # Untuk testing lokal, bisa isi manual di bagian default value
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "9070218539:AAFC1GXKs9En5OU09ZvfSn8LTStnHKUwavE")
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "MASUKKAN_TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID", "MASUKKAN_CHAT_ID_KAMU")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "MASUKKAN_API_KEY_GEMINI")
 
