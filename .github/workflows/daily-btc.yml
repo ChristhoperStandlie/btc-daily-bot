@@ -2,8 +2,7 @@ name: Daily BTC Analysis Bot
 
 on:
   schedule:
-    # Jalankan setiap hari jam 9 pagi WIB (jam 1:00 UTC)
-    - cron: '0 1 * * *'
+    - cron: '0 2 * * *'  # 9 pagi WIB
   workflow_dispatch:
 
 jobs:
