@@ -1,22 +1,21 @@
 import requests
 import os
 
-# Kunci dibaca dari GitHub Secrets (AMAN!)
-# Untuk testing lokal, bisa isi manual di bagian default value
+# ==========================================
+# KUNCI DARI GITHUB SECRETS
+# ==========================================
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "MASUKKAN_TELEGRAM_TOKEN")
 CHAT_ID = os.environ.get("CHAT_ID", "MASUKKAN_CHAT_ID_KAMU")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "MASUKKAN_API_KEY_GEMINI")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "MASUKKAN_GROQ_API_KEY")
 
 def ambil_data_kripto():
     """Mengambil data BTC, ETH, dan XAUT dari CoinGecko"""
     try:
-        # Tambahkan ethereum dan tether-gold (XAUT) di parameter ids
         url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether-gold&vs_currencies=usd,idr&include_24hr_change=true&include_market_cap=true"
         response = requests.get(url, timeout=15)
         response.raise_for_status()
         data = response.json()
         
-        # Mapping ID CoinGecko ke simbol yang kita mau
         coins = {
             'bitcoin': 'BTC',
             'ethereum': 'ETH',
@@ -29,12 +28,10 @@ def ambil_data_kripto():
         for coin_id, symbol in coins.items():
             if coin_id in data:
                 c = data[coin_id]
-                # Format untuk Telegram (HTML)
                 hasil_text += f"🔹 <b>{symbol}</b>\n"
                 hasil_text += f"   💵 Harga: ${c['usd']:,} (Rp {c['idr']:,})\n"
                 hasil_text += f"   📊 Perubahan 24j: {c['usd_24h_change']:.2f}%\n\n"
                 
-                # Format untuk AI (Teks biasa)
                 data_mentah += f"- {symbol}: ${c['usd']} (Perubahan: {c['usd_24h_change']:.2f}%)\n"
                 
         return hasil_text, data_mentah
@@ -42,9 +39,13 @@ def ambil_data_kripto():
         return f"⚠️ Gagal mengambil data: {str(e)}", ""
 
 def analisa_dengan_ai(data_mentah):
-    """Mengirim data ke Google Gemini untuk dianalisa"""
+    """Mengirim data ke Groq AI (Llama 3.3 70B) - PALING STABIL!"""
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json"
+        }
         
         prompt = f"""Kamu adalah analis kripto dan aset digital profesional yang santai.
 
@@ -52,29 +53,37 @@ Data pasar hari ini:
 {data_mentah}
 
 Tugas kamu:
-1. Berikan ringkasan singkat kondisi pasar hari ini berdasarkan data di atas (maksimal 3 kalimat).
-2. Bandingkan sedikit pergerakan antara BTC, ETH, dan XAUT (Emas digital). Apakah kripto sedang lebih kuat dari emas atau sebaliknya?
+1. Berikan ringkasan singkat kondisi pasar hari ini (maksimal 3 kalimat).
+2. Bandingkan pergerakan BTC, ETH, dan XAUT (Emas digital). Mana yang lebih kuat?
 3. Berikan insight psikologis pasar (Fear/Takut atau Greed/Serakah).
 4. Gunakan emoji yang relevan.
 5. Akhiri dengan disclaimer "⚠️ Bukan nasihat keuangan (NFA)".
 
-Format: Teks biasa yang rapi, mudah dibaca di HP."""
+Format: Teks biasa yang rapi, mudah dibaca di HP. Maksimal 150 kata."""
 
         payload = {
-            "contents": [{"parts": [{"text": prompt}]}]
+            "model": "llama-3.3-70b-versatile",
+            "messages": [
+                {"role": "system", "content": "Kamu analis kripto profesional yang santai dan mudah dipahami."},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0.7,
+            "max_tokens": 500
         }
         
-        response = requests.post(url, json=payload, timeout=15)
+        print(f"🔄 Mengirim ke Groq (Llama 3.3 70B)...")
+        response = requests.post(url, json=payload, headers=headers, timeout=20)
         response.raise_for_status()
         hasil = response.json()
         
         if 'error' in hasil:
-            return f"❌ Error dari AI: {hasil['error'].get('message', 'Unknown error')}"
+            return f"❌ Error AI: {hasil['error'].get('message', 'Unknown')}"
         
-        return hasil['candidates'][0]['content']['parts'][0]['text']
+        print(f"✅ Sukses dapat analisa dari Groq!")
+        return hasil['choices'][0]['message']['content']
     
     except Exception as e:
-        return f"❌ Gagal menganalisa: {str(e)}"
+        return f"❌ Gagal analisa: {str(e)}"
 
 def kirim_ke_telegram(pesan):
     """Mengirim hasil analisa ke Telegram"""
@@ -97,17 +106,14 @@ if __name__ == "__main__":
     print("🤖 AI Agent Kripto Harian - Dimulai...")
     print("=" * 50)
     
-    # Langkah 1: Ambil data
     print("\n📊 Langkah 1: Mengambil data BTC, ETH, XAUT...")
     data_telegram, data_ai = ambil_data_kripto()
     print("✅ Data berhasil diambil.")
     
-    # Langkah 2: Analisa AI
     print("\n🧠 Langkah 2: AI sedang menganalisa pasar...")
     analisa = analisa_dengan_ai(data_ai)
     print("✅ Analisa selesai.")
     
-    # Langkah 3: Gabungkan dan Kirim
     print("\n📤 Langkah 3: Mengirim ke Telegram...")
     pesan_lengkap = f"{data_telegram}🧠 <b>Analisa AI:</b>\n\n{analisa}"
     sukses = kirim_ke_telegram(pesan_lengkap)
