@@ -1,128 +1,130 @@
 import requests
 import os
+import time
 
 # ==========================================
 # KUNCI DARI GITHUB SECRETS
 # ==========================================
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "MASUKKAN_TELEGRAM_TOKEN")
-CHAT_ID = os.environ.get("CHAT_ID", "MASUKKAN_CHAT_ID_KAMU")
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "MASUKKAN_GROQ_API_KEY")
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+CHAT_ID = os.environ.get("CHAT_ID", "")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
-def ambil_data_kripto():
-    """Mengambil data BTC, ETH, dan XAUT dari CoinGecko"""
-    try:
-        url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether-gold&vs_currencies=usd,idr&include_24hr_change=true&include_market_cap=true"
-        response = requests.get(url, timeout=15)
-        response.raise_for_status()
-        data = response.json()
-        
-        coins = {
-            'bitcoin': 'BTC',
-            'ethereum': 'ETH',
-            'tether-gold': 'XAUT'
-        }
-        
-        hasil_text = "💰 <b>Data Kripto Hari Ini:</b>\n\n"
-        data_mentah = ""
-        
-        for coin_id, symbol in coins.items():
-            if coin_id in data:
-                c = data[coin_id]
-                hasil_text += f"🔹 <b>{symbol}</b>\n"
-                hasil_text += f"   💵 Harga: ${c['usd']:,} (Rp {c['idr']:,})\n"
-                hasil_text += f"   📊 Perubahan 24j: {c['usd_24h_change']:.2f}%\n\n"
-                
-                data_mentah += f"- {symbol}: ${c['usd']} (Perubahan: {c['usd_24h_change']:.2f}%)\n"
-                
-        return hasil_text, data_mentah
-    except Exception as e:
-        return f"⚠️ Gagal mengambil data: {str(e)}", ""
+PROMPT = """Kamu analis kripto santai. Data hari ini:
+{data}
+Tugas:
+1. Ringkasan pasar (2 kalimat).
+2. Bandingkan BTC, ETH, XAUT.
+3. Insight psikologis (Fear/Greed).
+4. Pakai emoji.
+5. Akhiri dengan "⚠️ NFA".
+Format: Teks biasa, max 100 kata."""
 
-def analisa_dengan_ai(data_mentah):
-    """Mengirim data ke Groq AI (Llama 3.3 70B) - PALING STABIL!"""
-    try:
-        url = "https://api.groq.com/openai/v1/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
-        }
-        
-        prompt = f"""Kamu adalah analis kripto dan aset digital profesional yang santai.
+def ambil_data():
+    url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether-gold&vs_currencies=usd,idr&include_24hr_change=true"
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    data = response.json()
+    
+    coins = {'bitcoin': 'BTC', 'ethereum': 'ETH', 'tether-gold': 'XAUT'}
+    text_tg = "💰 <b>Data Kripto Hari Ini:</b>\n\n"
+    text_ai = ""
+    
+    for cid, sym in coins.items():
+        if cid in data:
+            c = data[cid]
+            text_tg += f"🔹 <b>{sym}</b>\n💵 ${c['usd']:,} (Rp {c['idr']:,})\n📊 {c['usd_24h_change']:.2f}%\n\n"
+            text_ai += f"- {sym}: ${c['usd']} ({c['usd_24h_change']:.2f}%)\n"
+    return text_tg, text_ai
 
-Data pasar hari ini:
-{data_mentah}
+def analisa_groq(data_ai):
+    """Mesin Utama: Groq (Llama 3.3)"""
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+    payload = {
+        "model": "llama-3.3-70b-versatile",
+        "messages": [{"role": "user", "content": PROMPT.format(data=data_ai)}],
+        "temperature": 0.7, "max_tokens": 500
+    }
+    response = requests.post(url, json=payload, headers=headers, timeout=20)
+    response.raise_for_status()
+    hasil = response.json()
+    if 'error' in hasil: raise Exception(hasil['error'].get('message'))
+    return hasil['choices'][0]['message']['content']
 
-Tugas kamu:
-1. Berikan ringkasan singkat kondisi pasar hari ini (maksimal 3 kalimat).
-2. Bandingkan pergerakan BTC, ETH, dan XAUT (Emas digital). Mana yang lebih kuat?
-3. Berikan insight psikologis pasar (Fear/Takut atau Greed/Serakah).
-4. Gunakan emoji yang relevan.
-5. Akhiri dengan disclaimer "⚠️ Bukan nasihat keuangan (NFA)".
-
-Format: Teks biasa yang rapi, mudah dibaca di HP. Maksimal 150 kata."""
-
-        payload = {
-            "model": "llama-3.3-70b-versatile",
-            "messages": [
-                {"role": "system", "content": "Kamu analis kripto profesional yang santai dan mudah dipahami."},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.7,
-            "max_tokens": 500
-        }
-        
-        print(f"🔄 Mengirim ke Groq (Llama 3.3 70B)...")
-        response = requests.post(url, json=payload, headers=headers, timeout=20)
+def analisa_gemini(data_ai):
+    """Mesin Backup: Gemini"""
+    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    prompt_final = PROMPT.format(data=data_ai)
+    
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+        payload = {"contents": [{"parts": [{"text": prompt_final}]}]}
+        response = requests.post(url, json=payload, timeout=20)
         response.raise_for_status()
         hasil = response.json()
-        
-        if 'error' in hasil:
-            return f"❌ Error AI: {hasil['error'].get('message', 'Unknown')}"
-        
-        print(f"✅ Sukses dapat analisa dari Groq!")
-        return hasil['choices'][0]['message']['content']
-    
-    except Exception as e:
-        return f"❌ Gagal analisa: {str(e)}"
+        if 'error' in hasil: continue
+        if 'candidates' in hasil and len(hasil['candidates']) > 0:
+            return hasil['candidates'][0]['content']['parts'][0]['text']
+    raise Exception("Semua model Gemini gagal")
 
-def kirim_ke_telegram(pesan):
-    """Mengirim hasil analisa ke Telegram"""
-    try:
-        url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-        payload = {
-            "chat_id": CHAT_ID,
-            "text": pesan,
-            "parse_mode": "HTML"
-        }
-        response = requests.post(url, json=payload, timeout=10)
-        response.raise_for_status()
-        return True
-    except Exception as e:
-        print(f"❌ Gagal kirim ke Telegram: {str(e)}")
-        return False
+def analisa_ai(data_ai):
+    """Logika Fallback: Groq dulu, kalau gagal baru Gemini"""
+    # 1. Coba Groq (3x retry)
+    if GROQ_API_KEY and GROQ_API_KEY != "MASUKKAN_GROQ_API_KEY":
+        for attempt in range(3):
+            try:
+                print(f"🔄 [Groq] Mencoba attempt {attempt+1}/3...")
+                return analisa_groq(data_ai)
+            except Exception as e:
+                print(f"⚠️ [Groq] Gagal: {e}")
+                if attempt < 2: time.sleep(2)
+        print("⚠️ Groq gagal total, beralih ke Gemini...")
+    
+    # 2. Coba Gemini (Backup)
+    if GEMINI_API_KEY and GEMINI_API_KEY != "MASUKKAN_API_KEY_GEMINI":
+        for attempt in range(2):
+            try:
+                print(f"🔄 [Gemini] Mencoba attempt {attempt+1}/2...")
+                return analisa_gemini(data_ai)
+            except Exception as e:
+                print(f"⚠️ [Gemini] Gagal: {e}")
+                if attempt < 1: time.sleep(2)
+                
+    return "⚠️ Semua AI sedang sibuk. Data harga tetap valid di atas."
+
+def kirim_telegram(pesan):
+    for attempt in range(3):
+        try:
+            url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+            payload = {"chat_id": CHAT_ID, "text": pesan, "parse_mode": "HTML"}
+            response = requests.post(url, json=payload, timeout=15)
+            response.raise_for_status()
+            print("✅ Terkirim ke Telegram!")
+            return True
+        except Exception as e:
+            print(f"⚠️ Kirim gagal {attempt+1}: {e}")
+            time.sleep(2)
+    return False
 
 if __name__ == "__main__":
-    print("=" * 50)
-    print("🤖 AI Agent Kripto Harian - Dimulai...")
-    print("=" * 50)
+    print("🤖 AI Agent Kripto Dimulai...")
     
-    print("\n📊 Langkah 1: Mengambil data BTC, ETH, XAUT...")
-    data_telegram, data_ai = ambil_data_kripto()
-    print("✅ Data berhasil diambil.")
+    if not TELEGRAM_TOKEN or not CHAT_ID:
+        print("❌ Token/Chat ID kosong! Cek Secrets.")
+        exit(1)
+
+    print("📊 Mengambil data...")
+    data_tg, data_ai = ambil_data()
     
-    print("\n🧠 Langkah 2: AI sedang menganalisa pasar...")
-    analisa = analisa_dengan_ai(data_ai)
-    print("✅ Analisa selesai.")
+    print("🧠 Menganalisa...")
+    analisa = analisa_ai(data_ai)
     
-    print("\n📤 Langkah 3: Mengirim ke Telegram...")
-    pesan_lengkap = f"{data_telegram}🧠 <b>Analisa AI:</b>\n\n{analisa}"
-    sukses = kirim_ke_telegram(pesan_lengkap)
+    print("📤 Mengirim...")
+    pesan = f"{data_tg}🧠 <b>Analisa AI:</b>\n\n{analisa}"
     
-    if sukses:
-        print("✅ Pesan berhasil dikirim ke Telegram!")
+    if kirim_telegram(pesan):
+        print("🎉 SELESAI!")
     else:
-        print("❌ Gagal mengirim pesan.")
-    
-    print("\n" + "=" * 50)
-    print("🎉 SELESAI!")
-    print("=" * 50)
+        print("❌ GAGAL kirim Telegram!")
+        exit(1)
